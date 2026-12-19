@@ -7,7 +7,8 @@ const path = require('path');
 const assert = require('assert');
 
 const PAGE = 'https://pranavbhat92.github.io/money-tracker/';
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const ROOT = path.join(__dirname, '..');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 const S = (y, m, d) => Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 864e5);
 const TODAY = S(2026, 12, 19);
 
@@ -53,10 +54,14 @@ async function run() {
   page.on('dialog', d => d.accept());
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://pranavbhat92.github.io' });
 
-  await page.route('**/*', async route => {
+  await page.context().route('**/*', async route => {
     const u = new URL(route.request().url());
     const json = b => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
-    if (u.href.startsWith(PAGE)) return route.fulfill({ status: 200, contentType: 'text/html', body: html });
+    if (u.href.startsWith(PAGE)) {
+      const f = path.join(ROOT, u.pathname.slice('/money-tracker/'.length) || 'index.html');
+      if (!fs.existsSync(f)) return route.fulfill({ status: 404, body: 'missing' });
+      return route.fulfill({ status: 200, contentType: TYPES[path.extname(f)], body: fs.readFileSync(f) });
+    }
     if (u.host === 'accounts.google.com') return route.fulfill({ status: 200, contentType: 'text/javascript', body: `window.google={accounts:{oauth2:{
       initTokenClient:o=>({requestAccessToken(){setTimeout(()=>this.callback({access_token:'t',expires_in:3600}),0)}}),
       hasGrantedAllScopes:()=>true,revoke:()=>{}}}};` });
@@ -164,6 +169,13 @@ async function run() {
   // Never writes anything but values and number formats
   writes.filter(w => w.updateCells).forEach(w => assert.strictEqual(w.updateCells.fields, 'userEnteredValue,userEnteredFormat.numberFormat'));
   assert.ok(writes.every(w => w.updateCells || w.deleteDimension || w.appendDimension));
+
+  // Installable app: manifest, icons and an active service worker
+  const man = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8'));
+  assert.strictEqual(man.start_url, '/money-tracker/');
+  man.icons.forEach(i => assert.ok(fs.existsSync(path.join(ROOT, i.src.replace('/money-tracker/', ''))), i.src));
+  const sw = await page.evaluate(() => navigator.serviceWorker.ready.then(r => r.active && r.active.scriptURL));
+  assert.strictEqual(sw, PAGE + 'sw.js');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: process.env.SHOT || '/tmp/money-tracker.png', fullPage: true });

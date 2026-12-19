@@ -4,8 +4,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Money Tracker</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231e6b52'/%3E%3Cpath d='M20 16h26M20 26h26M24 16c14 0 14 20 0 20h-4l20 14' fill='none' stroke='%23f2f7f4' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="/money-tracker/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/money-tracker/icons/apple-180.png">
+<link rel="manifest" href="/money-tracker/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Money">
 <meta name="theme-color" content="#1e6b52">
+<script>if('serviceWorker' in navigator&&location.pathname.startsWith('/money-tracker/'))navigator.serviceWorker.register('/money-tracker/sw.js',{scope:'/money-tracker/'}).catch(()=>{});</script>
 <style>
 :root{--bg:#f2f5f1;--card:#fbfdfb;--ink:#14231c;--muted:#5d6f66;--line:#d6e0d9;--accent:#1e6b52;--warn:#a33b1e;--ok:#2f6b2f;--due:#a33b1e;--credit:#2f6b2f}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1714;--card:#17221d;--ink:#e6f1eb;--muted:#9fb3a8;--line:#2c3d35;--accent:#6fd0a8;--warn:#ff9a7a;--ok:#8fd48f;--due:#ffb199;--credit:#8fd48f}}

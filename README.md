@@ -12,6 +12,10 @@ A single web page for tracking money with tenants: electricity bills you pay for
 - **Fixed monthly amount.** Shows each person's rent. *Change a fixed amount* sets an End date on the old Recurring row and adds a new one.
 - **Undo** reverses the last 20 things you did on this page, on this browser.
 
+## Install as an app
+
+It's a PWA, so it can be installed. On Android Chrome, use ⋮ → **Add to Home screen** / **Install app**. On iPhone Safari, use Share → **Add to Home Screen**. On Windows Chrome or Edge, click the install icon in the address bar. It opens in its own window, and the page loads even when you're offline, though you need internet to sign in and see your sheet. `sw.js` caches only the page and its icons, never any sheet data. When you change files that are listed in `sw.js`'s `PRECACHE`, bump `CACHE`.
+
 ## The sheet
 
 The page uses the sheet as it already is, and finds it by name: a spreadsheet called `Money Tracker` in the `M Block House` folder (or anywhere in your Drive if it isn't there).
@@ -33,7 +37,7 @@ It uses the client ID of the "Hatha Tools" Google Cloud project, which allows an
 
 ## Editing
 
-Everything is in `index.html`, with no build step. GitHub Pages serves the `main` branch.
+Everything is in `index.html`, with no build step. `manifest.webmanifest`, `sw.js` and `icons/` make it installable. GitHub Pages serves the `main` branch.
 
 ## Tests
 

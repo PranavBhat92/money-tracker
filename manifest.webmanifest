@@ -1,0 +1,16 @@
+{
+  "id": "/money-tracker/",
+  "name": "Money Tracker",
+  "short_name": "Money",
+  "description": "Rent, electricity and payments with tenants, kept in your Money Tracker Google Sheet.",
+  "start_url": "/money-tracker/",
+  "scope": "/money-tracker/",
+  "display": "standalone",
+  "background_color": "#f2f5f1",
+  "theme_color": "#1e6b52",
+  "icons": [
+    { "src": "/money-tracker/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/money-tracker/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/money-tracker/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
