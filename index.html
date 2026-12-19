@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Money Tracker</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231e6b52'/%3E%3Cpath d='M20 16h26M20 26h26M24 16c14 0 14 20 0 20h-4l20 14' fill='none' stroke='%23f2f7f4' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#1e6b52">
+<style>
+:root{--bg:#f2f5f1;--card:#fbfdfb;--ink:#14231c;--muted:#5d6f66;--line:#d6e0d9;--accent:#1e6b52;--warn:#a33b1e;--ok:#2f6b2f;--due:#a33b1e;--credit:#2f6b2f}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1714;--card:#17221d;--ink:#e6f1eb;--muted:#9fb3a8;--line:#2c3d35;--accent:#6fd0a8;--warn:#ff9a7a;--ok:#8fd48f;--due:#ffb199;--credit:#8fd48f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:620px;margin:0 auto;padding:22px 14px 70px;display:grid;gap:14px}
+h1{font-size:22px;margin:0}
+h2{font-size:16px;margin:0 0 8px;color:var(--accent)}
+a{color:var(--accent)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+input,select{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:10px 14px;background:var(--accent);color:var(--card);cursor:pointer}
+button.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent);padding:7px 12px;font-weight:500}
+button:disabled{opacity:.5;cursor:default}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+#status{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:10;width:max-content;max-width:min(92vw,560px);margin:0;padding:12px 16px;border-radius:12px;font-size:15px;font-weight:500;white-space:pre-wrap;background:var(--ink);color:var(--bg);box-shadow:0 6px 24px rgba(0,0,0,.35);cursor:pointer}
+#status:empty{display:none}
+#status.err{background:var(--warn);color:#fff}
+#status.ok{background:var(--ok);color:#fff}
+@media (prefers-color-scheme:dark){#status.ok,#status.err{color:#0f1714}}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:inherit;font-size:15px;font-weight:500;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--card)}
+.total{font-size:15px;color:var(--muted);margin:0 0 4px}
+.total b{font-size:20px;color:var(--ink)}
+.person{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px;background:var(--bg)}
+.person .head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.person .who{font-weight:600;font-size:17px}
+.owe{font-weight:700;font-size:19px;white-space:nowrap}
+.owe.due{color:var(--due)}.owe.credit{color:var(--credit)}
+.lines{list-style:none;padding:0;margin:6px 0 0;font-size:14px}
+.lines li{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px dashed var(--line)}
+.lines li:last-child{border-bottom:0}
+.lines li.sum{font-weight:700;border-top:1px solid var(--line);border-bottom:0;margin-top:2px}
+.lines .amt{white-space:nowrap;font-variant-numeric:tabular-nums}
+.lines .sub{color:var(--muted)}
+.meta{font-size:13px;color:var(--muted);margin-top:6px}
+.monthnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.monthnav b{font-size:17px}
+h3{font-size:14px;margin:12px 0 0;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+[hidden]{display:none!important}
+</style>
+</head><body>
+<main>
+<div class="top"><h1>Money Tracker</h1>
+<button class="ghost" id="undo" hidden>Undo</button></div>
+
+<section id="setup" hidden>
+  <h2>One-time setup</h2>
+  <p class="hint" style="margin-top:0">This page needs your Google sign-in client ID (from Google Cloud). It is not a secret. Paste it here once; it is saved in this browser only.</p>
+  <label for="cid">Client ID</label>
+  <input id="cid" placeholder="1234-abc.apps.googleusercontent.com" autocomplete="off">
+  <div class="btns"><button id="saveCid">Save</button></div>
+</section>
+
+<section id="signin" hidden>
+  <h2>Sign in</h2>
+  <p class="hint" style="margin-top:0">Sign in with the Google account that owns the Money Tracker sheet.</p>
+  <div class="btns"><button id="signBtn">Sign in with Google</button></div>
+</section>
+
+<section id="owed" hidden>
+  <h2>Who owes you</h2>
+  <p class="total" id="total"></p>
+  <div id="people"></div>
+</section>
+
+<section id="add" hidden>
+  <h2>Add</h2>
+  <label>Who</label><div class="chips" id="aWho"></div>
+  <label>What</label>
+  <div class="chips" id="aType">
+    <button type="button" class="chip" data-type="elec" aria-pressed="true">⚡ Electricity I paid</button>
+    <button type="button" class="chip" data-type="recv" aria-pressed="false">💰 They paid me</button>
+    <button type="button" class="chip" data-type="other" aria-pressed="false">Other charge</button>
+  </div>
+  <div class="row">
+    <div><label for="aAmt">Amount (₹)</label><input id="aAmt" inputmode="decimal" autocomplete="off" placeholder="350"></div>
+    <div><label for="aDate">Date</label><input id="aDate" type="date"></div>
+  </div>
+  <label for="aNote">Note (optional)</label><input id="aNote" autocomplete="off" placeholder="UPI 1234, meter top-up…">
+  <div class="btns"><button id="addBtn">Save</button></div>
+</section>
+
+<section id="month" hidden>
+  <h2>Month view</h2>
+  <div class="chips" id="mWho"></div>
+  <div class="monthnav"><button class="ghost" id="mPrev" aria-label="Previous month">◀</button><b id="mName"></b><button class="ghost" id="mNext" aria-label="Next month">▶</button></div>
+  <div id="mBody"></div>
+</section>
+
+<section id="fixed" hidden>
+  <h2>Fixed monthly amount</h2>
+  <ul class="lines" id="fList"></ul>
+  <details id="fWrap"><summary style="cursor:pointer;color:var(--accent);font-size:14px;margin-top:10px">Change a fixed amount</summary>
+    <label>Who</label><div class="chips" id="fWho"></div>
+    <div class="row">
+      <div><label for="fAmt">New amount (₹ a month)</label><input id="fAmt" inputmode="decimal" autocomplete="off"></div>
+      <div><label for="fFrom">First due on</label><input id="fFrom" type="date"></div>
+    </div>
+    <p class="hint">The old amount stops the day before. Each month's amount is added on the same day of the month as this date.</p>
+    <div class="btns"><button id="fBtn">Save new amount</button></div>
+  </details>
+</section>
+
+<p id="status"></p>
+<p class="hint" id="foot" hidden><a href="#" id="openSheet" target="_blank" rel="noopener">Open the sheet</a> · <a href="#" id="reload">Refresh</a> · <a href="#" id="signoutLink">Sign out</a></p>
+</main>
+
+<script>
+// Client ID of the "Hatha Tools" Google Cloud project (public by design). It allows any page on
+// https://pranavbhat92.github.io, so this page shares HY Tracker's sign-in.
+const CLIENT_ID = '325884455985-tff2q7ggftppc66v2plr15b4jhrq4o2c.apps.googleusercontent.com';
+const SCOPES = 'https://www.googleapis.com/auth/drive';
+const SHEET_NAME = 'Money Tracker';
+const FOLDER_NAME = 'M Block House';
+const TABS = ['People', 'Recurring', 'Entries', 'Ledger'];
+const TYPES = { elec: ['They owe me', 'Electricity'], recv: ['They paid me', 'Payment'], other: ['They owe me', 'Other'] };
+const FIXED_CATEGORY = 'Rent';
+const UNDO_DEPTH = 20;
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const FMT = { date: { type: 'DATE', pattern: 'd mmm yyyy' }, stamp: { type: 'DATE_TIME', pattern: 'd mmm yyyy h:mm' }, money: { type: 'CURRENCY', pattern: '₹#,##0' } };
+
+const $ = id => document.getElementById(id);
+let sayTimer = null;
+function say(msg, cls = '') {
+  clearTimeout(sayTimer);
+  $('status').textContent = msg; $('status').className = cls;
+  if (cls === 'ok') sayTimer = setTimeout(() => say(''), 4000);
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+let token = null, tokenClient = null, sheetId = null, tabs = null, data = null;
+let addWho = '', addType = 'elec', monthWho = '', monthAt = null, fixWho = '';
+
+// ---------- sign-in (same Google project as HY Tracker and Form Maker) ----------
+function clientId() { return CLIENT_ID || localStorage.getItem('formMaker.clientId') || ''; }
+function loadGis() {
+  return new Promise((res, rej) => {
+    if (window.google?.accounts?.oauth2) return res();
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.onload = res; s.onerror = () => rej(new Error('Could not load Google sign-in. Check the internet connection.'));
+    document.head.appendChild(s);
+  });
+}
+function getToken(prompt) {
+  return new Promise((res, rej) => {
+    tokenClient.callback = r => {
+      if (r.error) return rej(new Error(r.error_description || r.error));
+      if (!google.accounts.oauth2.hasGrantedAllScopes(r, SCOPES)) return rej(new Error('Please allow Drive access when signing in.'));
+      token = { value: r.access_token, until: Date.now() + (r.expires_in - 60) * 1000 };
+      sessionStorage.setItem('moneyTracker.token', JSON.stringify(token));
+      res();
+    };
+    tokenClient.error_callback = e => rej(new Error(e.type === 'popup_closed' ? 'Sign-in was closed.' : (e.message || e.type)));
+    tokenClient.requestAccessToken({ prompt });
+  });
+}
+async function ensureToken() { if (!token || Date.now() >= token.until) await getToken(''); }
+async function api(url, opts = {}) {
+  await ensureToken();
+  const r = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + token.value, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  if (r.status === 401) { token = null; sessionStorage.removeItem('moneyTracker.token'); }
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((body.error && body.error.message) || ('Google answered ' + r.status));
+  return body;
+}
+const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets/';
+const DRIVE = 'https://www.googleapis.com/drive/v3/files?fields=files(id,name)&q=';
+
+// ---------- finding and reading the sheet ----------
+async function findSheet() {
+  sheetId = localStorage.getItem('moneyTracker.sheetId');
+  if (sheetId) return;
+  const base = `name = '${SHEET_NAME}' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false and 'me' in owners`;
+  const f = await api(DRIVE + encodeURIComponent(`name = '${FOLDER_NAME}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`));
+  let files = [];
+  for (const folder of f.files) {
+    files = (await api(DRIVE + encodeURIComponent(base + ` and '${folder.id}' in parents`))).files;
+    if (files.length) break;
+  }
+  if (!files.length) files = (await api(DRIVE + encodeURIComponent(base))).files;
+  if (!files.length) throw new Error(`No sheet called "${SHEET_NAME}" found in your Drive.`);
+  sheetId = files[0].id;
+  localStorage.setItem('moneyTracker.sheetId', sheetId);
+}
+
+/** Fresh copy of every tab the page uses. Every change reads this again first. */
+async function load() {
+  if (!tabs) {
+    const m = await api(SHEETS + sheetId + '?fields=sheets.properties(sheetId,title,gridProperties.rowCount)').catch(e => {
+      if (/not found|404/i.test(e.message)) localStorage.removeItem('moneyTracker.sheetId');
+      throw e;
+    });
+    tabs = {};
+    m.sheets.forEach(s => { tabs[s.properties.title] = { id: s.properties.sheetId, rows: s.properties.gridProperties.rowCount }; });
+    TABS.forEach(t => { if (!(t in tabs)) throw new Error(`The sheet has no "${t}" tab.`); });
+  }
+  const r = await api(SHEETS + sheetId + '/values:batchGet?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER' +
+    TABS.map(t => '&ranges=' + encodeURIComponent(`'${t}'!A1:I`)).join(''));
+  const [people, rec, ent, led] = r.valueRanges.map(v => v.values || []);
+  const lastFilled = vals => { let n = 1; vals.forEach((v, i) => { if (i && v[0] !== undefined && v[0] !== '' && v[0] !== null) n = i + 1; }); return n; };
+  need(ent[0], ['logged at', 'date', 'person', 'type', 'category', 'amount (₹)', 'note', 'source'], 'Entries');
+  need(rec[0], ['person', 'category', 'amount (₹)', 'first due date'], 'Recurring');
+  data = {
+    people: people.slice(1).map(x => String(x[0] ?? '').trim()).filter(Boolean),
+    recurring: rec.slice(1).map((v, i) => ({ r: i + 2, person: String(v[0] ?? ''), cat: String(v[1] ?? ''), amt: num(v[2]), start: v[3], end: v[4], note: v[5] ?? '' }))
+      .filter(x => x.person && typeof x.start === 'number'),
+    recLast: lastFilled(rec),
+    entries: ent.slice(1).map((v, i) => ({ r: i + 2, id: String(v[8] ?? '') })),
+    entLast: lastFilled(ent),
+    ledger: led.slice(1).filter(v => v[1] && typeof v[0] === 'number')
+      .map(v => ({ date: v[0], person: String(v[1]), cat: String(v[2] ?? ''), detail: String(v[3] ?? ''), amt: num(v[4]), src: String(v[5] ?? '') })),
+  };
+  data.ledger.forEach(x => { if (!data.people.includes(x.person)) data.people.push(x.person); });
+  return data;
+}
+function need(header, cols, tab) {
+  const h = (header || []).map(x => String(x).trim().toLowerCase());
+  cols.forEach((c, i) => { if (h[i] !== c) throw new Error(`The ${tab} tab's column ${String.fromCharCode(65 + i)} should be "${c}". Don't move or rename the headers.`); });
+}
+
+// ---------- writing (values and number formats of our own cells only) ----------
+function cell(v, fmt) {
+  if (v === '' || v === null || v === undefined) return {};
+  const c = { userEnteredValue: typeof v === 'number' ? { numberValue: v } : { stringValue: String(v) } };
+  if (fmt) c.userEnteredFormat = { numberFormat: fmt };
+  return c;
+}
+function writeCells(tab, r, col, cells) {
+  return { updateCells: { start: { sheetId: tabs[tab].id, rowIndex: r - 1, columnIndex: col }, rows: [{ values: cells }], fields: 'userEnteredValue,userEnteredFormat.numberFormat' } };
+}
+/** The row after the last filled one, adding grid rows if the tab is full. */
+function nextRow(tab, last, reqs) {
+  const r = last + 1;
+  if (r > tabs[tab].rows) { reqs.push({ appendDimension: { sheetId: tabs[tab].id, dimension: 'ROWS', length: 50 } }); tabs[tab].rows += 50; }
+  return r;
+}
+const deleteRow = (tab, r) => ({ deleteDimension: { range: { sheetId: tabs[tab].id, dimension: 'ROWS', startIndex: r - 1, endIndex: r } } });
+async function commit(requests) { if (requests.length) await api(SHEETS + sheetId + ':batchUpdate', { method: 'POST', body: JSON.stringify({ requests }) }); }
+
+// ---------- numbers and dates ----------
+function num(v) { if (typeof v === 'number') return v; const n = parseFloat(String(v ?? '').replace(/[₹,\s]/g, '')); return isNaN(n) ? 0 : n; }
+function parseAmount(s) {
+  const m = String(s).trim().toLowerCase().replace(/[₹,\s]|rs\.?/g, '').match(/^(\d*\.?\d+)(k?)$/);
+  if (!m) return NaN;
+  return Math.round(parseFloat(m[1]) * (m[2] ? 1000 : 1) * 100) / 100;
+}
+function rupees(n) {
+  const neg = n < 0, a = Math.abs(Math.round(n * 100) / 100);
+  const [i, d] = String(a).split('.');
+  const g = i.length > 3 ? i.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + i.slice(-3) : i;
+  return (neg ? '−' : '') + '₹' + g + (d ? '.' + d.padEnd(2, '0') : '');
+}
+const EPOCH = Date.UTC(1899, 11, 30);
+const toSerial = (y, m, d) => Math.round((Date.UTC(y, m, d) - EPOCH) / 864e5);
+const fromSerial = s => { const d = new Date(EPOCH + Math.floor(s) * 864e5); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate() }; };
+function todaySerial() { const n = new Date(); return toSerial(n.getFullYear(), n.getMonth(), n.getDate()); }
+function nowSerial() { const n = new Date(); return todaySerial() + (n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds()) / 86400; }
+function fmtDate(s, year = true) { const x = fromSerial(s); return `${x.d} ${MON[x.m]}` + (year ? ' ' + x.y : ''); }
+function isoOf(s) { const x = fromSerial(s); return `${x.y}-${String(x.m + 1).padStart(2, '0')}-${String(x.d).padStart(2, '0')}`; }
+function serialOfIso(v) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); return m ? toSerial(+m[1], +m[2] - 1, +m[3]) : NaN; }
+/** Same as the sheet's EDATE: k months after s, clipped to the end of the month. */
+function edate(s, k) {
+  const x = fromSerial(s), m = x.m + k, y = x.y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12;
+  const dim = new Date(Date.UTC(y, mm + 1, 0)).getUTCDate();
+  return toSerial(y, mm, Math.min(x.d, dim));
+}
+const monthStart = (y, m) => toSerial(y, m, 1);
+
+// ---------- what each person owes ----------
+const isPayment = x => x.amt < 0;
+/** Rows after the last payment, plus what was left over (or in credit) right after it. */
+function breakdown(person) {
+  const rows = data.ledger.filter(x => x.person === person);
+  const owes = rows.reduce((a, x) => a + x.amt, 0);
+  let k = -1;
+  rows.forEach((x, i) => { if (x.src === 'They paid me') k = i; });
+  const before = k >= 0 ? rows.slice(0, k + 1).reduce((a, x) => a + x.amt, 0) : 0;
+  const after = rows.slice(k + 1);
+  const lines = [];
+  if (k >= 0) lines.push({ label: `Left after last payment (${rupees(-rows[k].amt)} on ${fmtDate(rows[k].date, false)})`, amt: before, sub: true });
+  const groups = {};
+  after.forEach(x => {
+    if (x.cat === FIXED_CATEGORY && x.src === 'Recurring') { lines.push({ label: `${x.cat} ${x.detail}`, amt: x.amt }); return; }
+    const key = x.cat + (x.amt < 0 ? ' (credit)' : '');
+    (groups[key] = groups[key] || []).push(x);
+  });
+  Object.entries(groups).forEach(([key, xs]) => {
+    const total = xs.reduce((a, x) => a + x.amt, 0);
+    const span = xs.length > 1 ? `, ${xs.length} entries, ${fmtDate(xs[0].date, false)} to ${fmtDate(xs[xs.length - 1].date, false)}` : `, ${fmtDate(xs[0].date, false)}`;
+    lines.push({ label: key + span, amt: total });
+  });
+  return { owes, lines, last: k >= 0 ? rows[k] : null };
+}
+/** Active fixed amount for a person, and when the next one is added. */
+function fixedOf(person) {
+  const t = todaySerial();
+  const active = data.recurring.filter(x => x.person === person && x.cat === FIXED_CATEGORY && (typeof x.end !== 'number' || x.end >= t));
+  let next = null;
+  active.forEach(x => {
+    for (let k = 0; k < 1200; k++) {
+      const d = edate(x.start, k);
+      if (typeof x.end === 'number' && d > x.end) break;
+      if (d > t) { if (!next || d < next.date) next = { date: d, amt: x.amt, row: x }; break; }
+    }
+  });
+  const now = active.filter(x => x.start <= t).pop() || active[0] || null;
+  return { now, next };
+}
+function message(person, b) {
+  const first = person.split(/\s+/)[0];
+  if (b.owes <= 0) return `Hi ${first}, nothing is due as of ${fmtDate(todaySerial())}.` + (b.owes < 0 ? ` You have ${rupees(-b.owes)} in credit.` : '');
+  const parts = b.lines.filter(l => Math.round(l.amt)).map(l => `• ${l.label.replace(/^Left after last payment/, 'Left after your last payment')}: ${rupees(l.amt)}`);
+  return [`Hi ${first}, as of ${fmtDate(todaySerial())} the total due is ${rupees(b.owes)}:`, ...parts, 'Thanks!'].join('\n');
+}
+
+// ---------- drawing ----------
+function chips(el, list, on, pick) {
+  el.innerHTML = list.map(p => `<button type="button" class="chip" aria-pressed="${p === on}">${esc(p)}</button>`).join('');
+  [...el.children].forEach((b, i) => { b.onclick = () => pick(list[i]); });
+}
+function draw() {
+  const ppl = data.people;
+  if (!ppl.includes(addWho)) addWho = ppl[0] || '';
+  if (!ppl.includes(monthWho)) monthWho = ppl[0] || '';
+  if (!ppl.includes(fixWho)) fixWho = ppl[0] || '';
+  if (!monthAt) { const n = fromSerial(todaySerial()); monthAt = { y: n.y, m: n.m }; }
+  let total = 0;
+  $('people').innerHTML = ppl.map((p, i) => {
+    const b = breakdown(p), f = fixedOf(p);
+    total += Math.max(0, b.owes);
+    const cls = b.owes > 0 ? 'due' : b.owes < 0 ? 'credit' : '';
+    const head = b.owes > 0 ? `owes ${rupees(b.owes)}` : b.owes < 0 ? `${rupees(-b.owes)} credit` : 'all settled';
+    const lines = b.owes ? b.lines.map(l => `<li class="${l.sub ? 'sub' : ''}"><span>${esc(l.label)}</span><span class="amt">${rupees(l.amt)}</span></li>`).join('') : '';
+    const meta = [f.next ? `Next fixed amount: ${rupees(f.next.amt)} on ${fmtDate(f.next.date, false)}` : '', b.last ? '' : 'No payments yet'].filter(Boolean).join(' · ');
+    return `<div class="person"><div class="head"><span class="who">${esc(p)}</span><span class="owe ${cls}">${head}</span></div>
+      ${lines ? `<ul class="lines">${lines}</ul>` : ''}
+      ${meta ? `<p class="meta">${esc(meta)}</p>` : ''}
+      <div class="btns"><button class="ghost" data-copy="${i}">Copy message</button><button class="ghost" data-month="${i}">Month view</button></div></div>`;
+  }).join('') || '<p class="hint">No people yet. Add names to the People tab.</p>';
+  $('total').innerHTML = `Total owed to you: <b>${rupees(total)}</b>`;
+  $('people').querySelectorAll('[data-copy]').forEach(b => { b.onclick = () => copyMsg(ppl[+b.dataset.copy]); });
+  $('people').querySelectorAll('[data-month]').forEach(b => { b.onclick = () => { monthWho = ppl[+b.dataset.month]; draw(); $('month').scrollIntoView({ behavior: 'smooth' }); }; });
+  chips($('aWho'), ppl, addWho, p => { addWho = p; draw(); });
+  chips($('mWho'), ppl, monthWho, p => { monthWho = p; draw(); });
+  chips($('fWho'), ppl, fixWho, p => { fixWho = p; drawFixedForm(); draw(); });
+  drawMonth();
+  $('fList').innerHTML = ppl.map(p => {
+    const f = fixedOf(p);
+    return `<li><span>${esc(p)}</span><span class="amt">${f.now ? rupees(f.now.amt) + ' a month' : 'none'}</span></li>`;
+  }).join('');
+}
+function drawMonth() {
+  const { y, m } = monthAt, s = monthStart(y, m), e = monthStart(y + (m === 11 ? 1 : 0), (m + 1) % 12);
+  $('mName').textContent = `${monthWho || ''} · ${MON[m]} ${y}`;
+  const rows = data.ledger.filter(x => x.person === monthWho);
+  const carried = rows.filter(x => x.date < s).reduce((a, x) => a + x.amt, 0);
+  const inMonth = rows.filter(x => x.date >= s && x.date < e);
+  const li = (label, amt, cls = '') => `<li class="${cls}"><span>${esc(label)}</span><span class="amt">${rupees(amt)}</span></li>`;
+  const list = (title, xs) => xs.length ? `<h3>${title}</h3><ul class="lines">${xs.map(x => li(fmtDate(x.date, false) + (x.detail ? ' · ' + x.detail : ''), x.amt)).join('')}${xs.length > 1 ? li('Total', xs.reduce((a, x) => a + x.amt, 0), 'sum') : ''}</ul>` : '';
+  const fixed = inMonth.filter(x => x.cat === FIXED_CATEGORY && x.src === 'Recurring');
+  const elec = inMonth.filter(x => x.cat === 'Electricity' && x.amt > 0);
+  const paid = inMonth.filter(x => x.src === 'They paid me');
+  const other = inMonth.filter(x => !fixed.includes(x) && !elec.includes(x) && !paid.includes(x));
+  const closing = carried + inMonth.reduce((a, x) => a + x.amt, 0);
+  const sum = xs => xs.reduce((a, x) => a + x.amt, 0);
+  $('mBody').innerHTML = `<ul class="lines">${li('Carried in from before', carried)}${li('Fixed amount', sum(fixed))}${li('Electricity', sum(elec))}${other.length ? li('Other', sum(other)) : ''}${li('Received', sum(paid))}${li(s <= todaySerial() && todaySerial() < e ? 'Owes now' : 'Owed at month end', closing, 'sum')}</ul>` +
+    list('Fixed amount', fixed) + list('Electricity', elec) + list('Other', other) + list('Received', paid) +
+    (inMonth.length ? '' : '<p class="hint">Nothing in this month.</p>');
+}
+function drawFixedForm() {
+  const f = fixedOf(fixWho);
+  $('fAmt').value = f.now ? f.now.amt : '';
+  $('fFrom').value = isoOf(f.next ? f.next.date : todaySerial());
+}
+async function copyMsg(person) {
+  const text = message(person, breakdown(person));
+  try { await navigator.clipboard.writeText(text); say('📋 Copied. Paste it in WhatsApp.', 'ok'); }
+  catch { prompt('Copy this message:', text); }
+}
+async function refresh(quiet) {
+  if (!quiet) say('Loading…');
+  await load(); draw();
+  if (!quiet) say('');
+}
+
+// ---------- undo ----------
+const undoStack = () => JSON.parse(localStorage.getItem('moneyTracker.undo') || '[]');
+function pushUndo(item) { const s = undoStack(); s.push(item); localStorage.setItem('moneyTracker.undo', JSON.stringify(s.slice(-UNDO_DEPTH))); showUndo(); }
+function showUndo() { const s = undoStack(); $('undo').hidden = !s.length; if (s.length) $('undo').title = 'Undo: ' + s[s.length - 1].label; }
+async function undo() {
+  const s = undoStack(), item = s[s.length - 1];
+  if (!item || !confirm('Undo: ' + item.label + '?')) return;
+  await load();
+  let reqs;
+  if (item.op === 'entry') {
+    const e = data.entries.find(x => x.id === item.id);
+    if (!e) throw new Error('That entry is no longer in the Entries tab, so nothing was undone.');
+    reqs = [deleteRow('Entries', e.r)];
+  } else if (item.op === 'fixed') {
+    const n = data.recurring.find(x => x.person === item.person && x.cat === FIXED_CATEGORY && x.start === item.start && x.amt === item.amt);
+    if (!n) throw new Error('The new fixed amount is no longer in the Recurring tab, so nothing was undone.');
+    reqs = [];
+    if (item.old) {
+      const o = data.recurring.find(x => x.person === item.person && x.cat === FIXED_CATEGORY && x.start === item.old.start);
+      if (o) reqs.push(writeCells('Recurring', o.r, 4, [item.old.end === '' ? {} : cell(item.old.end, FMT.date)]));
+    }
+    reqs.push(deleteRow('Recurring', n.r));
+  }
+  await commit(reqs);
+  s.pop(); localStorage.setItem('moneyTracker.undo', JSON.stringify(s)); showUndo();
+  await refresh(true); say('↩️ Undone: ' + item.label, 'ok');
+}
+
+// ---------- adding an entry ----------
+async function add() {
+  const amt = parseAmount($('aAmt').value), date = serialOfIso($('aDate').value), note = $('aNote').value.trim();
+  if (!addWho) throw new Error('Pick who it is for.');
+  if (!(amt > 0)) throw new Error('Type an amount, like 350 or 1,200.');
+  if (isNaN(date)) throw new Error('Pick a date.');
+  const [type, cat] = TYPES[addType];
+  await load();
+  const reqs = [], r = nextRow('Entries', data.entLast, reqs), id = 'web-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+  reqs.push(writeCells('Entries', r, 0, [cell(nowSerial(), FMT.stamp), cell(date, FMT.date), cell(addWho), cell(type), cell(cat), cell(amt, FMT.money), cell(note), cell('Web'), cell(id)]));
+  $('addBtn').disabled = true;
+  try { await commit(reqs); } finally { $('addBtn').disabled = false; }
+  const label = (addType === 'recv' ? `${addWho} paid you ${rupees(amt)}` : `${cat === 'Other' ? 'Charge' : 'Electricity'} ${rupees(amt)} for ${addWho}`) + ` on ${fmtDate(date, false)}`;
+  pushUndo({ op: 'entry', id, label });
+  $('aAmt').value = ''; $('aNote').value = '';
+  await refresh(true);
+  say(`✅ Saved: ${label}.\n${addWho} ${(b => b > 0 ? 'owes ' + rupees(b) : b < 0 ? 'has ' + rupees(-b) + ' credit' : 'is settled')(breakdown(addWho).owes)}.`, 'ok');
+}
+
+// ---------- changing a fixed amount ----------
+async function setFixed() {
+  const amt = parseAmount($('fAmt').value), from = serialOfIso($('fFrom').value), who = fixWho;
+  if (!who) throw new Error('Pick who it is for.');
+  if (!(amt > 0)) throw new Error('Type the new monthly amount.');
+  if (isNaN(from)) throw new Error('Pick the first due date.');
+  await load();
+  const open = data.recurring.filter(x => x.person === who && x.cat === FIXED_CATEGORY && (typeof x.end !== 'number' || x.end >= from));
+  if (open.some(x => x.start >= from)) throw new Error(`${who} already has a fixed amount starting on or after ${fmtDate(from)}. Fix it in the Recurring tab.`);
+  if (open.length > 1) throw new Error(`${who} has more than one running fixed amount. Fix it in the Recurring tab.`);
+  const old = open[0];
+  if (!confirm(`${who}: ${rupees(amt)} a month from ${fmtDate(from)}` + (old ? `, replacing ${rupees(old.amt)} (last added before ${fmtDate(from)}).` : '.'))) return;
+  const reqs = [];
+  if (old) reqs.push(writeCells('Recurring', old.r, 4, [cell(from - 1, FMT.date)]));
+  const r = nextRow('Recurring', data.recLast, reqs);
+  reqs.push(writeCells('Recurring', r, 0, [cell(who), cell(FIXED_CATEGORY), cell(amt, FMT.money), cell(from, FMT.date), {}, cell('Set on the Money Tracker page')]));
+  await commit(reqs);
+  pushUndo({ op: 'fixed', person: who, start: from, amt, old: old ? { start: old.start, end: typeof old.end === 'number' ? old.end : '' } : null, label: `${who}'s fixed amount ${rupees(amt)} from ${fmtDate(from, false)}` });
+  $('fWrap').open = false;
+  await refresh(true);
+  say(`✅ ${who}: ${rupees(amt)} a month from ${fmtDate(from)}.`, 'ok');
+}
+
+const guard = fn => async (...a) => { try { await fn(...a); } catch (err) { say('⚠️ ' + err.message + '\nNothing was saved.', 'err'); } };
+
+// ---------- start ----------
+async function start() {
+  const cid = clientId();
+  if (!cid) { $('setup').hidden = false; return; }
+  await loadGis();
+  tokenClient = google.accounts.oauth2.initTokenClient({ client_id: cid, scope: SCOPES, callback: () => {} });
+  const saved = JSON.parse(sessionStorage.getItem('moneyTracker.token') || 'null');
+  if (saved && Date.now() < saved.until) { token = saved; return signedIn(); }
+  $('signin').hidden = false;
+}
+async function signedIn() {
+  $('signin').hidden = true;
+  say('Finding ' + SHEET_NAME + '…');
+  await findSheet();
+  await refresh();
+  $('aDate').value = isoOf(todaySerial());
+  drawFixedForm();
+  $('openSheet').href = 'https://docs.google.com/spreadsheets/d/' + sheetId + '/edit';
+  ['owed', 'add', 'month', 'fixed', 'foot'].forEach(id => { $(id).hidden = false; });
+  showUndo();
+}
+$('saveCid').onclick = guard(async () => {
+  const v = $('cid').value.trim();
+  if (!/\.apps\.googleusercontent\.com$/.test(v)) return say('That doesn\'t look like a client ID (it ends in .apps.googleusercontent.com).', 'err');
+  localStorage.setItem('formMaker.clientId', v);
+  $('setup').hidden = true; say('');
+  await start();
+});
+$('signBtn').onclick = guard(async () => { await getToken(localStorage.getItem('moneyTracker.allowed') ? '' : 'consent'); localStorage.setItem('moneyTracker.allowed', '1'); await signedIn(); });
+$('signoutLink').onclick = ev => {
+  ev.preventDefault();
+  if (token) google.accounts.oauth2.revoke(token.value, () => {});
+  token = null; sessionStorage.removeItem('moneyTracker.token'); localStorage.removeItem('moneyTracker.allowed'); localStorage.removeItem('moneyTracker.undo');
+  location.reload();
+};
+$('aType').querySelectorAll('.chip').forEach(b => { b.onclick = () => { addType = b.dataset.type; $('aType').querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === b)); }; });
+$('addBtn').onclick = guard(add);
+$('fBtn').onclick = guard(setFixed);
+$('undo').onclick = guard(undo);
+$('reload').onclick = ev => { ev.preventDefault(); guard(() => refresh())(); };
+$('mPrev').onclick = () => { monthAt = monthAt.m ? { y: monthAt.y, m: monthAt.m - 1 } : { y: monthAt.y - 1, m: 11 }; drawMonth(); };
+$('mNext').onclick = () => { monthAt = monthAt.m < 11 ? { y: monthAt.y, m: monthAt.m + 1 } : { y: monthAt.y + 1, m: 0 }; drawMonth(); };
+$('status').onclick = () => say('');
+start().catch(err => say(err.message, 'err'));
+</script>
+</body></html>

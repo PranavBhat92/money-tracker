@@ -1,0 +1,40 @@
+# Money Tracker
+
+A single web page for tracking money with tenants: electricity bills you pay for them, what they pay you, and a fixed monthly amount (rent). It reads and writes your **Money Tracker** Google Sheet directly after you sign in with Google. There's no server and no bot.
+
+**Open it:** <https://pranavbhat92.github.io/money-tracker/>
+
+## What it does
+
+- **Who owes you.** For each person (from the People tab) it shows how much they owe right now, broken down as what was left after their last payment plus each charge since then. **Copy message** copies that breakdown as a short WhatsApp-ready message. Nothing is ever sent automatically.
+- **Add.** Pick who it's for, then *Electricity I paid*, *They paid me* or *Other charge*. Enter the amount (`350`, `1,200` and `1.2k` all work), the date (today by default) and an optional note.
+- **Month view.** For one person and one month: the balance carried in, the fixed amount, every electricity entry, payments received, and the balance at month end. Use the arrows to move between months.
+- **Fixed monthly amount.** Shows each person's rent. *Change a fixed amount* sets an End date on the old Recurring row and adds a new one.
+- **Undo** reverses the last 20 things you did on this page, on this browser.
+
+## The sheet
+
+The page uses the sheet as it already is, and finds it by name: a spreadsheet called `Money Tracker` in the `M Block House` folder (or anywhere in your Drive if it isn't there).
+
+| Tab | How the page uses it |
+|---|---|
+| People | Names, from column A |
+| Entries | New rows: Logged at, Date, Person, Type, Category, Amount, Note, Source `Web`, and an id in the last column that Undo uses |
+| Recurring | The fixed monthly amount (Category `Rent`) |
+| Ledger | Read only. All balances come from this formula tab, so the page and the sheet always agree |
+
+The page only writes cell values (plus date and ₹ formats on the cells it writes). It never changes formulas, dropdowns or other columns, and it re-reads the sheet before every change. Don't rename or move the headers on Entries or Recurring.
+
+Types follow the sheet's sign rule: electricity and other charges are `They owe me` (+), payments are `They paid me` (−).
+
+## Sign-in
+
+It uses the client ID of the "Hatha Tools" Google Cloud project, which allows any page on `https://pranavbhat92.github.io`. So it's the same Google sign-in as HY Tracker and Form Maker, with no extra setup. The scope is Drive (which also covers the Sheets API). Only the test users on that Cloud project can sign in.
+
+## Editing
+
+Everything is in `index.html`, with no build step. GitHub Pages serves the `main` branch.
+
+## Tests
+
+`npm install`, then `npm test`. This runs the page in a headless browser against a fake sheet held in memory, with made-up people, and checks the balances, adding, undo, month view and fixed-amount changes.
