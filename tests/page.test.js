@@ -10,7 +10,7 @@ const PAGE = 'https://pranavbhat92.github.io/money-tracker/';
 const ROOT = path.join(__dirname, '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 const S = (y, m, d) => Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 864e5);
-const TODAY = S(2026, 12, 19);
+let TODAY = S(2026, 12, 19);
 
 function freshSheet() {
   return {
@@ -48,7 +48,7 @@ async function run() {
   const names = Object.fromEntries(Object.entries(ids).map(([k, v]) => [v, k]));
   const writes = [];
   const browser = await chromium.launch();
-  const page = await browser.newPage();
+  const page = await browser.newPage({ deviceScaleFactor: 2 });
   await page.clock.setFixedTime(new Date('2026-12-19T15:00:00+05:30'));
   page.on('pageerror', e => { throw e; });
   page.on('dialog', d => d.accept());
@@ -110,8 +110,8 @@ async function run() {
   // Copy message
   await page.click('[data-copy="0"]');
   const clip = await page.evaluate(() => navigator.clipboard.readText());
-  assert.match(clip, /^Hi Lokesh, as of 19 Dec 2026 the total due is ₹4,850:/);
-  assert.match(clip, /Left after your last payment/);
+  // The ₹4,500 left after the payment matches two rent rows, so it is just "Rent". The next rent is 25 days away, so it isn't included.
+  assert.strictEqual(clip, 'Hi Lokesh, please send:\n\n*₹4,850 to me*\n• Rent: ₹4,500\n• Electricity, 2 entries, 17 Dec to 18 Dec: ₹350\n\nThanks!');
 
   // Add electricity for Lokesh, then a payment
   await page.fill('#aAmt', '1.2k');
@@ -165,6 +165,83 @@ async function run() {
   await page.click('#addBtn');
   assert.match(await text('#status'), /Type an amount/);
   assert.strictEqual(sh.Entries.length, before);
+
+  // ---------- WhatsApp messages, on 30 Dec with rent due soon ----------
+  TODAY = S(2026, 12, 30);
+  sh.Recurring.splice(1, 9, ['Lokesh Nair', 'Rent', 4500, S(2026, 12, 10)], ['Druvesh', 'Rent', 4500, S(2027, 1, 1)]);
+  sh.Entries.splice(1, 99,
+    [S(2026, 12, 12), S(2026, 12, 12), 'Lokesh Nair', 'They owe me', 'Electricity', 692],
+    [S(2026, 12, 12), S(2026, 12, 12), 'Druvesh', 'They owe me', 'Electricity', 480],
+    [S(2026, 12, 16), S(2026, 12, 16), 'Lokesh Nair', 'They paid me', 'Payment', 4500]);
+  await page.clock.setFixedTime(new Date('2026-12-30T07:35:00+05:30'));
+  await page.reload();
+  await page.click('#signBtn');
+  await page.waitForFunction(() => /owes ₹692/.test(document.getElementById('people').innerText));
+  const entriesBefore = JSON.stringify(sh.Entries), recBefore = JSON.stringify(sh.Recurring);
+  const msg = () => page.inputValue('#msgText');
+  const link = async () => new URL(await page.getAttribute('#waOpen', 'href'));
+
+  // Everything to the owner: rent due on 1 Jan is included although it isn't owed yet
+  await page.click('[data-wa="1"]');
+  const allToMe = 'Hi Druvesh, please send:\n\n*₹4,980 to me*\n• Electricity, 12 Dec: ₹480\n• Rent, due 1 Jan: ₹4,500\n\nThanks!';
+  assert.strictEqual(await msg(), allToMe);
+  let l = await link();
+  assert.strictEqual(l.origin + l.pathname, 'https://wa.me/', 'no number yet: WhatsApp asks for the chat');
+  assert.strictEqual(l.searchParams.get('text'), allToMe);
+
+  // Numbers: junk is refused, a good one adds the Phone column once
+  await page.fill('#msgPhone', '12345');
+  await page.click('#phoneSave');
+  assert.match(await text('#status'), /doesn't look like a phone number/);
+  assert.strictEqual(sh.People[0].length, 3);
+  await page.fill('#msgPhone', '00000 00000');
+  await page.click('#phoneSave');
+  assert.match(await text('#status'), /doesn't look like a phone number/);
+  await page.fill('#msgPhone', '099999 00001');
+  await page.click('#phoneSave');
+  await page.waitForSelector('#phoneEdit');
+  assert.deepStrictEqual(sh.People[0], ['Name', 'Aliases', 'Notes', 'Phone']);
+  assert.strictEqual(sh.People[2][3], '+919999900001');
+  assert.strictEqual((await link()).pathname, '/919999900001');
+  const nums = await page.evaluate(() => ['9999900001', '+91 99999-00001', '919999900001', '0091 9999900001', 9999900001, '+44 7700 900123', '+91 12345', 'call me'].map(waNumber));
+  assert.deepStrictEqual(nums, ['919999900001', '919999900001', '919999900001', '919999900001', '919999900001', '447700900123', '', '']);
+
+  // Rent to someone else, electricity to the owner. The leftover is named after the one charge it matches.
+  await page.click('[data-wa="0"]');
+  assert.match(await msg(), /\*₹5,192 to me\*\n• Electricity, 12 Dec: ₹692\n• Rent, due 10 Jan: ₹4,500/);
+  await page.selectOption('[data-to="1"]', 'new');
+  assert.strictEqual(await page.getAttribute('#waOpen', 'href'), null, 'no link until the name is typed');
+  await page.locator('[data-name="1"]').pressSequentially('Suresh sir');
+  const split = 'Hi Lokesh, please send:\n\n*₹4,500 to Suresh sir*\n• Rent, due 10 Jan\n\n*₹692 to me*\n• Electricity, 12 Dec\n\nThanks!';
+  assert.strictEqual(await msg(), split);
+  assert.match(await text('#msgHint'), /When Lokesh Nair has paid Suresh sir, add it here as "They paid me"/);
+  if (process.env.SHOT_MSG) { await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => say('')); await page.locator('#owed').screenshot({ path: process.env.SHOT_MSG }); }
+  await page.fill('#msgPhone', '9999900002');
+  await page.click('#phoneSave');
+  await page.waitForSelector('#phoneEdit');
+  assert.deepStrictEqual(sh.People.map(r => r[3]), ['Phone', '+919999900002', '+919999900001']);
+  assert.strictEqual(await msg(), split, 'choices survive saving a number');
+  await page.click('[data-copy="0"]');
+  assert.strictEqual(await page.evaluate(() => navigator.clipboard.readText()), split, 'Copy message gives the same text');
+
+  // Your own wording is used, until a choice changes. The typed name is offered next time.
+  await page.fill('#msgText', 'My own words & more');
+  assert.strictEqual((await link()).searchParams.get('text'), 'My own words & more');
+  await page.uncheck('[data-on="0"]');
+  assert.strictEqual(await msg(), 'Hi Lokesh, please send:\n\n*₹4,500 to Suresh sir*\n• Rent, due 10 Jan\n\nThanks!');
+  await page.uncheck('[data-on="1"]');
+  assert.match(await text('#msgHint'), /Tick at least one amount/);
+  assert.strictEqual(await page.getAttribute('#waOpen', 'href'), null);
+  await page.click('[data-wa="1"]');
+  assert.match(await page.locator('[data-to="0"]').innerText(), /Suresh sir/);
+
+  // Messages never change the money tabs, and undo takes back a number
+  assert.strictEqual(JSON.stringify(sh.Entries), entriesBefore);
+  assert.strictEqual(JSON.stringify(sh.Recurring), recBefore);
+  await page.click('#undo');
+  await page.waitForFunction(() => /Undone: Lokesh Nair's phone number/.test(document.getElementById('status').innerText));
+  assert.strictEqual(sh.People[1][3], '');
+  assert.strictEqual(sh.People[2][3], '+919999900001');
 
   // Never writes anything but values and number formats
   writes.filter(w => w.updateCells).forEach(w => assert.strictEqual(w.updateCells.fields, 'userEnteredValue,userEnteredFormat.numberFormat'));

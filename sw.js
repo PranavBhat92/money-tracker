@@ -3,7 +3,7 @@
 // online visit; the cached copy is used only when the network fails or takes over 4 s.
 // Only same-site GET requests are handled: Google sign-in and Sheets/Drive calls always
 // go straight to the network, so money data is never cached.
-const CACHE = 'money-tracker-v1';
+const CACHE = 'money-tracker-v2';
 const BASE = '/money-tracker/';
 const PRECACHE = ['', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-180.png'].map(p => BASE + p);
 

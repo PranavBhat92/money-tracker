@@ -52,6 +52,17 @@ button:disabled{opacity:.5;cursor:default}
 .lines .amt{white-space:nowrap;font-variant-numeric:tabular-nums}
 .lines .sub{color:var(--muted)}
 .meta{font-size:13px;color:var(--muted);margin-top:6px}
+a.btn{font-weight:600;border-radius:10px;padding:10px 14px;background:var(--accent);color:var(--card);text-decoration:none}
+a.btn:not([href]){opacity:.5}
+.compose{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+.item{border-bottom:1px dashed var(--line);padding:8px 0}
+.item .pick{display:flex;align-items:center;gap:10px;margin:0;font-size:15px;color:var(--ink)}
+.item .pick input{width:20px;height:20px;flex:none;accent-color:var(--accent)}
+.item .pick .amt{margin-left:auto;white-space:nowrap}
+.item .to{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px;margin:6px 0 0 30px;font-size:14px;color:var(--muted)}
+.item .to input{grid-column:2}
+textarea{width:100%;font:inherit;font-size:15px;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;resize:vertical}
+.phone{display:grid;grid-template-columns:1fr auto;gap:8px}
 .monthnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
 .monthnav b{font-size:17px}
 h3{font-size:14px;margin:12px 0 0;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
@@ -134,6 +145,7 @@ const FOLDER_NAME = 'M Block House';
 const TABS = ['People', 'Recurring', 'Entries', 'Ledger'];
 const TYPES = { elec: ['They owe me', 'Electricity'], recv: ['They paid me', 'Payment'], other: ['They owe me', 'Other'] };
 const FIXED_CATEGORY = 'Rent';
+const UPCOMING_DAYS = 14; // a fixed amount due this soon is ticked in a message by default
 const UNDO_DEPTH = 20;
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const FMT = { date: { type: 'DATE', pattern: 'd mmm yyyy' }, stamp: { type: 'DATE_TIME', pattern: 'd mmm yyyy h:mm' }, money: { type: 'CURRENCY', pattern: '₹#,##0' } };
@@ -148,6 +160,8 @@ function say(msg, cls = '') {
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 let token = null, tokenClient = null, sheetId = null, tabs = null, data = null;
+let msgWho = '';
+const msgState = {}; // what was picked for each person's message; never saved
 let addWho = '', addType = 'elec', monthWho = '', monthAt = null, fixWho = '';
 
 // ---------- sign-in (same Google project as HY Tracker and Form Maker) ----------
@@ -220,7 +234,10 @@ async function load() {
   const lastFilled = vals => { let n = 1; vals.forEach((v, i) => { if (i && v[0] !== undefined && v[0] !== '' && v[0] !== null) n = i + 1; }); return n; };
   need(ent[0], ['logged at', 'date', 'person', 'type', 'category', 'amount (₹)', 'note', 'source'], 'Entries');
   need(rec[0], ['person', 'category', 'amount (₹)', 'first due date'], 'Recurring');
+  const phoneCol = (people[0] || []).findIndex(h => /^phone\b/i.test(String(h).trim()));
   data = {
+    phoneCol, peopleWidth: Math.max(3, ...people.map(v => v.length)),
+    contacts: people.slice(1).map((v, i) => ({ r: i + 2, name: String(v[0] ?? '').trim(), phone: phoneCol < 0 ? '' : String(v[phoneCol] ?? '').trim() })).filter(x => x.name),
     people: people.slice(1).map(x => String(x[0] ?? '').trim()).filter(Boolean),
     recurring: rec.slice(1).map((v, i) => ({ r: i + 2, person: String(v[0] ?? ''), cat: String(v[1] ?? ''), amt: num(v[2]), start: v[3], end: v[4], note: v[5] ?? '' }))
       .filter(x => x.person && typeof x.start === 'number'),
@@ -288,6 +305,13 @@ const monthStart = (y, m) => toSerial(y, m, 1);
 
 // ---------- what each person owes ----------
 const isPayment = x => x.amt < 0;
+/** What to call the amount left after a payment. Payments aren't tied to charges, so it is named after a charge only when it matches one exactly. */
+function leftName(rows, left) {
+  if (left < 0) return 'Credit from before';
+  const same = rows.filter(x => x.amt > 0 && Math.abs(x.amt - left) < 0.005);
+  if (!same.length || same.some(x => x.cat !== same[0].cat)) return 'Balance from before';
+  return same.length > 1 ? same[0].cat : `${same[0].cat}, ${fmtDate(same[0].date, false)}`;
+}
 /** Rows after the last payment, plus what was left over (or in credit) right after it. */
 function breakdown(person) {
   const rows = data.ledger.filter(x => x.person === person);
@@ -297,17 +321,17 @@ function breakdown(person) {
   const before = k >= 0 ? rows.slice(0, k + 1).reduce((a, x) => a + x.amt, 0) : 0;
   const after = rows.slice(k + 1);
   const lines = [];
-  if (k >= 0) lines.push({ label: `Left after last payment (${rupees(-rows[k].amt)} on ${fmtDate(rows[k].date, false)})`, amt: before, sub: true });
+  if (k >= 0) lines.push({ label: `Left after last payment (${rupees(-rows[k].amt)} on ${fmtDate(rows[k].date, false)})`, msg: leftName(rows.slice(0, k), before), key: 'left' + rows[k].date, amt: before, sub: true });
   const groups = {};
   after.forEach(x => {
-    if (x.cat === FIXED_CATEGORY && x.src === 'Recurring') { lines.push({ label: `${x.cat} ${x.detail}`, amt: x.amt }); return; }
+    if (x.cat === FIXED_CATEGORY && x.src === 'Recurring') { lines.push({ label: `${x.cat} ${x.detail}`, key: 'fixed' + x.date, amt: x.amt }); return; }
     const key = x.cat + (x.amt < 0 ? ' (credit)' : '');
     (groups[key] = groups[key] || []).push(x);
   });
   Object.entries(groups).forEach(([key, xs]) => {
     const total = xs.reduce((a, x) => a + x.amt, 0);
     const span = xs.length > 1 ? `, ${xs.length} entries, ${fmtDate(xs[0].date, false)} to ${fmtDate(xs[xs.length - 1].date, false)}` : `, ${fmtDate(xs[0].date, false)}`;
-    lines.push({ label: key + span, amt: total });
+    lines.push({ label: key + span, key: key + xs[0].date, amt: total });
   });
   return { owes, lines, last: k >= 0 ? rows[k] : null };
 }
@@ -326,11 +350,114 @@ function fixedOf(person) {
   const now = active.filter(x => x.start <= t).pop() || active[0] || null;
   return { now, next };
 }
-function message(person, b) {
-  const first = person.split(/\s+/)[0];
-  if (b.owes <= 0) return `Hi ${first}, nothing is due as of ${fmtDate(todaySerial())}.` + (b.owes < 0 ? ` You have ${rupees(-b.owes)} in credit.` : '');
-  const parts = b.lines.filter(l => Math.round(l.amt)).map(l => `• ${l.label.replace(/^Left after last payment/, 'Left after your last payment')}: ${rupees(l.amt)}`);
-  return [`Hi ${first}, as of ${fmtDate(todaySerial())} the total due is ${rupees(b.owes)}:`, ...parts, 'Thanks!'].join('\n');
+
+// ---------- WhatsApp message ----------
+/** Every amount that can go in a person's message: what they owe now, plus the next fixed amount. */
+function msgItems(person) {
+  const st = msgState[person] = msgState[person] || { picks: {} };
+  const items = breakdown(person).lines.filter(l => Math.round(l.amt * 100)).map(l => ({ key: l.key, label: l.msg || l.label, amt: l.amt, on: true }));
+  const { next } = fixedOf(person);
+  if (next) items.push({ key: 'fixed' + next.date, label: `${FIXED_CATEGORY}, due ${fmtDate(next.date, false)}`, amt: next.amt, on: next.date - todaySerial() <= UPCOMING_DAYS });
+  // to: '' is you; typing: a new name is being typed, so an empty one is not "you".
+  return items.map(x => Object.assign(x, { to: '', typing: false }, st.picks[x.key]));
+}
+function pickMsg(person, key, change) { const p = msgState[person].picks; p[key] = { ...p[key], ...change }; }
+/** The message for what is ticked, grouped by who gets the money. Empty when there is nothing sensible to send. */
+function composeMsg(person) {
+  const first = person.split(/\s+/)[0], on = msgItems(person).filter(x => x.on), owes = breakdown(person).owes;
+  if (on.some(x => x.typing && !x.to)) return '';
+  const groups = new Map();
+  on.forEach(x => { if (!groups.has(x.to)) groups.set(x.to, []); groups.get(x.to).push(x); });
+  const sum = xs => Math.round(xs.reduce((a, x) => a + x.amt, 0) * 100) / 100;
+  const pay = [...groups].filter(([, xs]) => sum(xs) > 0).sort((a, b) => (a[0] === '') - (b[0] === ''));
+  if (!pay.length) return owes > 0 ? '' : `Hi ${first}, nothing is due as of ${fmtDate(todaySerial())}.` + (owes < 0 ? ` You have ${rupees(-owes)} in credit.` : '');
+  const credit = [...groups.values()].map(sum).filter(n => n < 0).reduce((a, n) => a - n, 0);
+  return [`Hi ${first}, please send:`,
+    ...pay.map(([to, xs]) => [`*${rupees(sum(xs))} to ${to || 'me'}*`, ...xs.map(x => `• ${x.label}` + (xs.length > 1 ? `: ${rupees(x.amt)}` : ''))].join('\n')),
+    ...(credit ? [`You also have ${rupees(credit)} in credit with me.`] : []), 'Thanks!'].join('\n\n');
+}
+/** The composed message, or your own edit of it as long as the amounts and choices behind it haven't changed. */
+function messageFor(person) {
+  const base = composeMsg(person), e = msgState[person].edit;
+  return e && e.base === base ? e.text : base;
+}
+/** Digits for a wa.me link, with India's 91 added to a plain 10-digit number. '' if it isn't a phone number. */
+function waNumber(v) {
+  const raw = String(v ?? '').trim();
+  if (/[^\d\s()+.-]/.test(raw)) return '';
+  let d = raw.replace(/\D/g, '');
+  const intl = raw.startsWith('+') || d.startsWith('00');
+  d = d.replace(/^0+/, '');
+  if (!intl && d.length === 10) d = '91' + d;
+  if (d.startsWith('91') ? d.length !== 12 : d.length < (intl ? 8 : 11) || d.length > 15) return '';
+  return d;
+}
+const phoneOf = person => (data.contacts.find(x => x.name === person) || {}).phone || '';
+const payees = () => JSON.parse(localStorage.getItem('moneyTracker.payees') || '[]');
+/** Remember the names used in a message that was sent or copied, so they can be picked next time. */
+function keepPayees(person) {
+  const used = msgItems(person).filter(x => x.on && x.to).map(x => x.to);
+  localStorage.setItem('moneyTracker.payees', JSON.stringify([...new Set([...used, ...payees()])].slice(0, 6)));
+}
+function drawCompose() {
+  const el = $('compose'), who = msgWho;
+  if (!el) return;
+  const items = msgItems(who), phone = phoneOf(who), num = waNumber(phone);
+  const names = [...new Set([...payees(), ...items.filter(x => !x.typing).map(x => x.to)])].filter(Boolean);
+  el.innerHTML = (items.map((x, i) => `<div class="item"><label class="pick"><input type="checkbox" data-on="${i}" ${x.on ? 'checked' : ''}><span>${esc(x.label)}</span><span class="amt">${rupees(x.amt)}</span></label>
+      <div class="to" ${x.on ? '' : 'hidden'}><span>Send to</span><select data-to="${i}" aria-label="Send ${esc(x.label)} to">
+        <option value="me">Me</option>${names.map((n, j) => `<option value="${j}" ${!x.typing && n === x.to ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="new" ${x.typing ? 'selected' : ''}>Someone else…</option></select>
+        ${x.typing ? `<input data-name="${i}" value="${esc(x.to)}" autocomplete="off" placeholder="Their name" aria-label="Name of the person who gets it">` : ''}</div></div>`).join('') || '<p class="hint">Nothing is due and there is no fixed amount.</p>') +
+    `<label for="msgText">Message (you can edit it)</label><textarea id="msgText" rows="9"></textarea>
+    <p class="hint" id="msgHint"></p>
+    <div id="phoneBox" ${num ? 'hidden' : ''}><label for="msgPhone">${esc(who)}'s WhatsApp number</label>
+      <div class="phone"><input id="msgPhone" type="tel" autocomplete="off" value="${esc(phone)}" placeholder="10-digit number"><button class="ghost" id="phoneSave">Save number</button></div>
+      <p class="hint">Saved in the People tab of your own sheet. Add the country code if it isn't +91.${num ? '' : ' Until then, WhatsApp asks you to pick the chat.'}</p></div>
+    <div class="btns"><a class="btn" id="waOpen" target="_blank" rel="noopener">Open WhatsApp</a><button class="ghost" id="msgCopy">Copy</button>${num ? '<button class="ghost" id="phoneEdit">Change number</button>' : ''}</div>`;
+  const pick = (i, change) => pickMsg(who, items[i].key, change);
+  el.querySelectorAll('[data-on]').forEach(c => { c.onchange = () => { pick(+c.dataset.on, { on: c.checked }); drawCompose(); }; });
+  el.querySelectorAll('[data-to]').forEach(c => { c.onchange = () => {
+    const v = c.value, i = +c.dataset.to;
+    pick(i, v === 'new' ? { to: '', typing: true } : { to: v === 'me' ? '' : names[+v], typing: false });
+    drawCompose();
+    if (v === 'new') el.querySelector(`[data-name="${i}"]`).focus();
+  }; });
+  // Typing only updates the message: redrawing here would swallow a tap on Open WhatsApp.
+  el.querySelectorAll('[data-name]').forEach(c => { c.oninput = () => { pick(+c.dataset.name, { to: c.value.trim().replace(/\s+/g, ' ') }); showMsg(true); }; });
+  const showMsg = fill => {
+    const text = messageFor(who), now = msgItems(who).filter(x => x.on);
+    if (fill) $('msgText').value = text;
+    if (text.trim()) $('waOpen').href = `https://wa.me/${num}?text=${encodeURIComponent(text)}`; else $('waOpen').removeAttribute('href');
+    $('msgCopy').disabled = !text.trim();
+    const others = [...new Set(now.map(x => x.to).filter(Boolean))];
+    $('msgHint').textContent = now.some(x => x.typing && !x.to) ? 'Type the name of the person who gets it.'
+      : !text.trim() ? 'Tick at least one amount.'
+      : others.length ? `When ${who} has paid ${others.join(' and ')}, add it here as "They paid me" so it stops showing as owed.` : '';
+  };
+  $('msgText').oninput = () => { msgState[who].edit = { base: composeMsg(who), text: $('msgText').value }; showMsg(false); };
+  $('waOpen').onclick = () => { if ($('waOpen').hasAttribute('href')) keepPayees(who); };
+  $('msgCopy').onclick = () => copyMsg(who);
+  $('phoneSave').onclick = guard(() => savePhone(who, $('msgPhone').value));
+  if (num) $('phoneEdit').onclick = () => { $('phoneBox').hidden = false; $('msgPhone').focus(); };
+  showMsg(true);
+}
+/** Save a number in the People tab's Phone column, adding that column's header the first time. */
+async function savePhone(person, v) {
+  const n = waNumber(v);
+  if (!n) throw new Error('That doesn\'t look like a phone number. Type 10 digits, or start with + and the country code.');
+  await load();
+  const c = data.contacts.find(x => x.name === person);
+  if (!c) throw new Error(`${person} is not in the People tab. Add them there first.`);
+  const col = data.phoneCol < 0 ? data.peopleWidth : data.phoneCol, reqs = [];
+  if (data.phoneCol < 0) {
+    if (col > 8) throw new Error('The People tab has no free column for phone numbers. Add a "Phone" header there.');
+    reqs.push(writeCells('People', 1, col, [cell('Phone')]));
+  }
+  reqs.push(writeCells('People', c.r, col, [cell('+' + n)]));
+  await commit(reqs);
+  pushUndo({ op: 'phone', person, old: c.phone, label: `${person}'s phone number` });
+  await refresh(true);
+  say(`✅ Saved ${person}'s number.`, 'ok');
 }
 
 // ---------- drawing ----------
@@ -355,9 +482,12 @@ function draw() {
     return `<div class="person"><div class="head"><span class="who">${esc(p)}</span><span class="owe ${cls}">${head}</span></div>
       ${lines ? `<ul class="lines">${lines}</ul>` : ''}
       ${meta ? `<p class="meta">${esc(meta)}</p>` : ''}
-      <div class="btns"><button class="ghost" data-copy="${i}">Copy message</button><button class="ghost" data-month="${i}">Month view</button></div></div>`;
+      <div class="btns"><button class="ghost" data-wa="${i}" aria-expanded="${p === msgWho}">WhatsApp</button><button class="ghost" data-copy="${i}">Copy message</button><button class="ghost" data-month="${i}">Month view</button></div>
+      ${p === msgWho ? '<div class="compose" id="compose"></div>' : ''}</div>`;
   }).join('') || '<p class="hint">No people yet. Add names to the People tab.</p>';
   $('total').innerHTML = `Total owed to you: <b>${rupees(total)}</b>`;
+  drawCompose();
+  $('people').querySelectorAll('[data-wa]').forEach(b => { b.onclick = () => { const p = ppl[+b.dataset.wa]; msgWho = msgWho === p ? '' : p; draw(); if (msgWho) $('compose').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }; });
   $('people').querySelectorAll('[data-copy]').forEach(b => { b.onclick = () => copyMsg(ppl[+b.dataset.copy]); });
   $('people').querySelectorAll('[data-month]').forEach(b => { b.onclick = () => { monthWho = ppl[+b.dataset.month]; draw(); $('month').scrollIntoView({ behavior: 'smooth' }); }; });
   chips($('aWho'), ppl, addWho, p => { addWho = p; draw(); });
@@ -393,7 +523,9 @@ function drawFixedForm() {
   $('fFrom').value = isoOf(f.next ? f.next.date : todaySerial());
 }
 async function copyMsg(person) {
-  const text = message(person, breakdown(person));
+  const text = messageFor(person);
+  if (!text.trim()) return say('Nothing to copy yet. Tap WhatsApp and tick at least one amount.', 'err');
+  keepPayees(person);
   try { await navigator.clipboard.writeText(text); say('📋 Copied. Paste it in WhatsApp.', 'ok'); }
   catch { prompt('Copy this message:', text); }
 }
@@ -425,6 +557,10 @@ async function undo() {
       if (o) reqs.push(writeCells('Recurring', o.r, 4, [item.old.end === '' ? {} : cell(item.old.end, FMT.date)]));
     }
     reqs.push(deleteRow('Recurring', n.r));
+  } else if (item.op === 'phone') {
+    const c = data.contacts.find(x => x.name === item.person);
+    if (!c || data.phoneCol < 0) throw new Error('That number is no longer in the People tab, so nothing was undone.');
+    reqs = [writeCells('People', c.r, data.phoneCol, [cell(item.old)])];
   }
   await commit(reqs);
   s.pop(); localStorage.setItem('moneyTracker.undo', JSON.stringify(s)); showUndo();
@@ -507,7 +643,7 @@ $('signBtn').onclick = guard(async () => { await getToken(localStorage.getItem('
 $('signoutLink').onclick = ev => {
   ev.preventDefault();
   if (token) google.accounts.oauth2.revoke(token.value, () => {});
-  token = null; sessionStorage.removeItem('moneyTracker.token'); localStorage.removeItem('moneyTracker.allowed'); localStorage.removeItem('moneyTracker.undo');
+  token = null; sessionStorage.removeItem('moneyTracker.token'); localStorage.removeItem('moneyTracker.allowed'); localStorage.removeItem('moneyTracker.undo'); localStorage.removeItem('moneyTracker.payees');
   location.reload();
 };
 $('aType').querySelectorAll('.chip').forEach(b => { b.onclick = () => { addType = b.dataset.type; $('aType').querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === b)); }; });

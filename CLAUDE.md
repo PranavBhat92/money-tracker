@@ -26,7 +26,8 @@ Settings: locale en_GB, time zone Asia/Kolkata, currency format `₹#,##0;-₹#,
 | I owe them | −1 |
 
   Any other Type text counts as 0, so write these words exactly.
-- **People:** Name, Aliases, Notes. Summary matches on Name, so entries must use it exactly.
+- **People:** Name, Aliases, Notes, Phone. Summary matches on Name, so entries must use it exactly.
+  - The page finds Phone **by header name** and adds the header itself when the first number is saved. Numbers are text like `+91…`.
 - **Recurring:** Person, Category, Amount (₹), First due date, End date (blank = ongoing), Notes.
   - Ledger posts each row monthly from the first due date using `EDATE`. No trigger is involved.
   - Electricity varies month to month, so it is not recurring: it's added as a charge.
@@ -35,7 +36,8 @@ Settings: locale en_GB, time zone Asia/Kolkata, currency format `₹#,##0;-₹#,
   - Ledger uses the date part of Logged at when Date is blank, so write Logged at as a real date and time.
   - Old rows have Source `Telegram` and a Telegram update id. This page writes Source `Web` and a `web-…` id in the Telegram id column, which its undo uses. Keep the column and its header.
   - Person and Type have dropdowns. Never rewrite them (see Lessons).
-  - Payments are lump sums. They are never allocated to particular charges.
+  - Payments are lump sums. They are never allocated to particular charges. A WhatsApp message names the amount left after a payment after a charge only when it equals that charge exactly.
+  - Rent a tenant sends to someone else at the owner's request is still entered as "They paid me", which is what clears it.
 - **Ledger** (protected, warning only): one array formula in **A1**. It stacks Entries and the expanded Recurring rows, keeps rows dated up to today, and sorts them by date.
   - Output columns: Date, Person, Category, Detail, Amount (₹) (signed), Source. For Entries rows, Source holds the Type.
   - The formula must stay wrapped in `ARRAYFORMULA`. Without it, the array maths returns only one row.
