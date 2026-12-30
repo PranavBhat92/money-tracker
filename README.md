@@ -6,7 +6,9 @@ A single web page for tracking money with tenants: electricity bills you pay for
 
 ## What it does
 
-- **Who owes you.** For each person (from the People tab) it shows how much they owe right now, broken down as what was left after their last payment plus each charge since then. **Copy message** copies that breakdown as a short WhatsApp-ready message. Nothing is ever sent automatically.
+- **Who owes you.** For each person (from the People tab) it shows how much they owe right now, broken down as what was left after their last payment plus each charge since then. Nothing is ever sent automatically.
+- **WhatsApp.** Prepares a message for one person. Tick the amounts to include (the next fixed amount is ticked when it's due within 14 days) and pick who each one should be sent to: *Me*, or *Someone else…* with a name you type. The message groups the amounts by who gets them, and you can edit it. **Open WhatsApp** opens that person's chat with the message filled in, and you press send there. **Copy message** copies the same text. Preparing a message never changes a balance: when someone has paid, whoever it went to, add it as *They paid me*.
+- **Phone numbers.** Type a person's number once under **WhatsApp**. It's saved in your sheet's People tab, never in this repo. Without a number, WhatsApp asks you to pick the chat.
 - **Add.** Pick who it's for, then *Electricity I paid*, *They paid me* or *Other charge*. Enter the amount (`350`, `1,200` and `1.2k` all work), the date (today by default) and an optional note.
 - **Month view.** For one person and one month: the balance carried in, the fixed amount, every electricity entry, payments received, and the balance at month end. Use the arrows to move between months.
 - **Fixed monthly amount.** Shows each person's rent. *Change a fixed amount* sets an End date on the old Recurring row and adds a new one.
@@ -22,7 +24,7 @@ The page uses the sheet as it already is, and finds it by name: a spreadsheet ca
 
 | Tab | How the page uses it |
 |---|---|
-| People | Names, from column A |
+| People | Names, from column A. Phone numbers in a `Phone` column, which the page adds after the last used column the first time you save a number |
 | Entries | New rows: Logged at, Date, Person, Type, Category, Amount, Note, Source `Web`, and an id in the last column that Undo uses |
 | Recurring | The fixed monthly amount (Category `Rent`) |
 | Ledger | Read only. All balances come from this formula tab, so the page and the sheet always agree |
@@ -41,4 +43,4 @@ Everything is in `index.html`, with no build step. `manifest.webmanifest`, `sw.j
 
 ## Tests
 
-`npm install`, then `npm test`. This runs the page in a headless browser against a fake sheet held in memory, with made-up people, and checks the balances, adding, undo, month view and fixed-amount changes.
+`npm install`, then `npm test`. This runs the page in a headless browser against a fake sheet held in memory, with made-up people, and checks the balances, adding, undo, month view, fixed-amount changes and WhatsApp messages.
